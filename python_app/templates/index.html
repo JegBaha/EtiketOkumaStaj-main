@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Etiket Okuma</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+        }
+        .header {
+            background: #16213e;
+            padding: 15px;
+            text-align: center;
+            font-size: 20px;
+            font-weight: bold;
+            border-bottom: 2px solid #0f3460;
+        }
+        .tabs {
+            display: flex;
+            background: #16213e;
+        }
+        .tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+            transition: all 0.3s;
+        }
+        .tab.active {
+            border-bottom-color: #e94560;
+            color: #e94560;
+        }
+        .page { display: none; padding: 15px; }
+        .page.active { display: block; }
+
+        /* Kamera */
+        .camera-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            margin: 10px auto;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #000;
+        }
+        video, canvas {
+            width: 100%;
+            display: block;
+            border-radius: 12px;
+        }
+        canvas { display: none; }
+
+        .btn {
+            display: block;
+            width: 90%;
+            max-width: 400px;
+            margin: 12px auto;
+            padding: 14px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn-primary { background: #e94560; color: #fff; }
+        .btn-primary:hover { background: #c73650; }
+        .btn-secondary { background: #0f3460; color: #fff; }
+        .btn-secondary:hover { background: #1a4a7a; }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* Sonuc */
+        .result-box {
+            margin: 15px auto;
+            max-width: 500px;
+            padding: 15px;
+            border-radius: 10px;
+            background: #16213e;
+        }
+        .result-box h3 { margin-bottom: 10px; color: #e94560; }
+        .okunan-text {
+            background: #0f3460;
+            padding: 10px;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            word-break: break-all;
+            font-family: monospace;
+        }
+        .match-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 8px;
+            background: #1a3a1a;
+            border-left: 4px solid #4caf50;
+        }
+        .match-item .kod { font-weight: bold; font-size: 18px; }
+        .match-item .badge {
+            background: #4caf50;
+            color: #fff;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .no-match {
+            text-align: center;
+            color: #e94560;
+            padding: 20px;
+            font-size: 18px;
+        }
+
+        /* Etiket listesi */
+        .etiket-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            margin: 5px 0;
+            border-radius: 8px;
+            background: #16213e;
+        }
+        .etiket-item .kod { font-weight: bold; color: #e94560; }
+
+        /* Eslesen listesi */
+        .eslesen-item {
+            padding: 12px;
+            margin: 5px 0;
+            border-radius: 8px;
+            background: #1a3a1a;
+            border-left: 4px solid #4caf50;
+        }
+        .eslesen-item .tarih { font-size: 12px; color: #888; }
+
+        .loading {
+            text-align: center;
+            padding: 30px;
+            font-size: 18px;
+        }
+        .spinner {
+            display: inline-block;
+            width: 40px;
+            height: 40px;
+            border: 4px solid #333;
+            border-top: 4px solid #e94560;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 10px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .info-text {
+            text-align: center;
+            color: #888;
+            padding: 10px;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">Etiket Okuma Sistemi</div>
+    <div class="tabs">
+        <div class="tab active" onclick="showPage('kamera')">Kamera</div>
+        <div class="tab" onclick="showPage('etiketler')">Etiketler</div>
+        <div class="tab" onclick="showPage('eslesen')">Eslesen</div>
+    </div>
+
+    <!-- KAMERA SAYFASI -->
+    <div id="kamera" class="page active">
+        <div class="camera-container">
+            <video id="video" autoplay playsinline></video>
+            <canvas id="canvas"></canvas>
+        </div>
+        <button id="btnCapture" class="btn btn-primary" onclick="captureAndScan()">Tara</button>
+        <button id="btnRetake" class="btn btn-secondary" style="display:none" onclick="retake()">Tekrar Cek</button>
+
+        <div id="loading" class="loading" style="display:none">
+            <div class="spinner"></div>
+            <div>OCR ile okunuyor...</div>
+        </div>
+
+        <div id="result" style="display:none">
+            <div class="result-box">
+                <h3>Okunan Yazi</h3>
+                <div id="okunanText" class="okunan-text"></div>
+            </div>
+            <div class="result-box">
+                <h3>Eslesme Sonucu</h3>
+                <div id="matchResults"></div>
+            </div>
+        </div>
+
+        <p class="info-text">Kamerayi etikete dogru tutun ve "Tara" butonuna basin.</p>
+    </div>
+
+    <!-- ETIKET LISTESI SAYFASI -->
+    <div id="etiketler" class="page">
+        <div class="result-box">
+            <h3>Kayitli Etiketler</h3>
+            <div id="etiketList"></div>
+        </div>
+    </div>
+
+    <!-- ESLESEN SAYFASI -->
+    <div id="eslesen" class="page">
+        <div class="result-box">
+            <h3>Eslesen Etiketler (Bulunanlar)</h3>
+            <div id="eslesenList"></div>
+        </div>
+        <button class="btn btn-secondary" onclick="loadEslesen()">Yenile</button>
+    </div>
+
+    <script>
+        let video = document.getElementById('video');
+        let canvas = document.getElementById('canvas');
+        let stream = null;
+
+        // Kamera baslat
+        async function startCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+                });
+                video.srcObject = stream;
+            } catch (err) {
+                alert('Kamera erisimi reddedildi: ' + err.message);
+            }
+        }
+
+        // Foto cek ve tara
+        async function captureAndScan() {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            canvas.getContext('2d').drawImage(video, 0, 0);
+
+            let imageData = canvas.toDataURL('image/jpeg', 0.9);
+
+            // UI guncelle
+            document.getElementById('btnCapture').style.display = 'none';
+            document.getElementById('btnRetake').style.display = 'block';
+            document.getElementById('loading').style.display = 'block';
+            document.getElementById('result').style.display = 'none';
+
+            // Video durdur, canvas goster
+            video.style.display = 'none';
+            canvas.style.display = 'block';
+
+            try {
+                let res = await fetch('/tara', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: imageData })
+                });
+                let data = await res.json();
+
+                document.getElementById('loading').style.display = 'none';
+                document.getElementById('result').style.display = 'block';
+
+                // Okunan text
+                document.getElementById('okunanText').textContent = data.okunan_text || '(Yazi okunamadi)';
+
+                // Eslesme sonuclari
+                let matchDiv = document.getElementById('matchResults');
+                matchDiv.innerHTML = '';
+
+                if (data.eslesme && data.eslesme.length > 0) {
+                    data.eslesme.forEach(item => {
+                        matchDiv.innerHTML += `
+                            <div class="match-item">
+                                <div>
+                                    <div class="kod">${item.etiket_kodu}</div>
+                                    <div>${item.urun_adi} - ${item.kategori}</div>
+                                </div>
+                                <div class="badge">EVET</div>
+                            </div>`;
+                    });
+                } else {
+                    matchDiv.innerHTML = '<div class="no-match">Eslesme bulunamadi</div>';
+                }
+            } catch (err) {
+                document.getElementById('loading').style.display = 'none';
+                alert('Hata: ' + err.message);
+            }
+        }
+
+        // Tekrar cek
+        function retake() {
+            video.style.display = 'block';
+            canvas.style.display = 'none';
+            document.getElementById('btnCapture').style.display = 'block';
+            document.getElementById('btnRetake').style.display = 'none';
+            document.getElementById('result').style.display = 'none';
+        }
+
+        // Sayfa gecisi
+        function showPage(page) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.getElementById(page).classList.add('active');
+            event.target.classList.add('active');
+
+            if (page === 'etiketler') loadEtiketler();
+            if (page === 'eslesen') loadEslesen();
+        }
+
+        // Etiket listesini yukle
+        async function loadEtiketler() {
+            let res = await fetch('/etiketler');
+            let data = await res.json();
+            let div = document.getElementById('etiketList');
+            div.innerHTML = '';
+            data.forEach(item => {
+                div.innerHTML += `
+                    <div class="etiket-item">
+                        <div>
+                            <span class="kod">${item.etiket_kodu}</span> - ${item.urun_adi}
+                        </div>
+                        <div>${item.kategori}</div>
+                    </div>`;
+            });
+        }
+
+        // Eslesen listesini yukle
+        async function loadEslesen() {
+            let res = await fetch('/eslesen');
+            let data = await res.json();
+            let div = document.getElementById('eslesenList');
+            div.innerHTML = '';
+            if (data.length === 0) {
+                div.innerHTML = '<div class="no-match">Henuz eslesen etiket yok</div>';
+                return;
+            }
+            data.forEach(item => {
+                div.innerHTML += `
+                    <div class="eslesen-item">
+                        <div><strong>${item.etiket_kodu}</strong> - ${item.urun_adi}</div>
+                        <div>Okunan: ${item.okunan_text}</div>
+                        <div class="tarih">${item.tarih}</div>
+                    </div>`;
+            });
+        }
+
+        // Baslat
+        startCamera();
+    </script>
+</body>
+</html>
